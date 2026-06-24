@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Street Catch</title>
+    <style>
+        #land{
+            width:400px; 
+            height:400px;
+            background:gray;
+            stroke:black;
+            border: solid black;
+        }
+        #hero{ fill:green; }
+        #boss{ fill:red; }
+        #door{ fill:white; }
+    </style>
+</head>
+<body>
+    <p id="score-display">Score : 0</p>
+    <svg id="land">
+        <rect id="hero" x="180" y="180" width="40" height="40"></rect>
+        <rect id="boss" x="0" y="0" width="40" height="40"></rect>
+        <rect id="door" x="360" y="360" width="40" height="40"></rect>
+    </svg>
+    <audio id="fahhh" preload="auto" src="Fahhh - QuickSounds.com.mp3"></audio>
+    <script>
+        let herox = 180;
+        let heroy = 180;
+        let bossx = 0;
+        let bossy = 0;
+        let score = 0;
+        let doorx = 360;
+        let doory = 360;
+        let gameOver = false;
+        let collisionCooldown = false;
+
+        let land = document.getElementById("land");
+        let hero = document.getElementById("hero");
+        let boss = document.getElementById("boss");
+        let door = document.getElementById("door");
+        let fahhh = document.getElementById("fahhh");
+        let scoreDisplay = document.getElementById("score-display");
+
+        function clamp(val, min, max) {
+            return Math.max(min, Math.min(max, val));
+        }
+
+        function randMove() {
+            return Math.floor(Math.random() * 91) + 10;
+        }
+
+        function fahhhSound() {
+            fahhh.currentTime = 0;
+            fahhh.play().catch(err => console.error(err));
+        }
+
+        function checkEndGame() {
+            let size = 40;
+            let toucheX = herox < doorx + size && herox + size > doorx;
+            let toucheY = heroy < doory + size && heroy + size > doory;
+            if (toucheX && toucheY) {
+                gameOver = true;
+                fahhhSound();
+                scoreDisplay.textContent = "Partie terminée ! Score final : " + score;
+                console.log("Game end");
+                return true;
+            }
+            return false;
+        }
+
+        function checkCollision() {
+            if (collisionCooldown) return;
+            let size = 40;
+            let toucheX = herox < bossx + size && herox + size > bossx;
+            let toucheY = heroy < bossy + size && heroy + size > bossy;
+            if (toucheX && toucheY) {
+                fahhhSound();
+                score++;
+                scoreDisplay.textContent = "Score : " + score;
+                collisionCooldown = true;
+                setTimeout(() => { collisionCooldown = false; }, 800);
+                console.log("Collision !");
+            }
+        }
+
+        setInterval(() => {
+            if (gameOver) return;
+            bossx = clamp(Math.floor(Math.random() * 360), 0, 360);
+            bossy = clamp(Math.floor(Math.random() * 360), 0, 360);
+            boss.setAttribute("x", bossx);
+            boss.setAttribute("y", bossy);
+            checkEndGame();
+            checkCollision();
+        }, 1000);
+
+        document.addEventListener("keydown", (e) => {
+            if (gameOver) return;
+            const keys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+            if (keys.includes(e.key)) e.preventDefault();
+            let d = randMove();
+            switch (e.key) {
+                case "ArrowUp":    heroy = clamp(heroy - d, 0, 360); break;
+                case "ArrowDown":  heroy = clamp(heroy + d, 0, 360); break;
+                case "ArrowRight": herox = clamp(herox + d, 0, 360); break;
+                case "ArrowLeft":  herox = clamp(herox - d, 0, 360); break;
+                default: fahhhSound(); break;
+            }
+            hero.setAttribute("x", herox);
+            hero.setAttribute("y", heroy);
+            checkEndGame();
+            checkCollision();
+        });
+    </script>
+</body>
+</html>

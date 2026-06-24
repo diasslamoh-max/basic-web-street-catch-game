@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Street Catch - Alien Desert Survival</title>
+    <style>
+        /* =============================================
+           STYLES GÉNÉRAUX DE LA PAGE
+           Corps de la page : fond sombre, centré,
+           police monospace pour l'ambiance rétro
+        ============================================= */
+        body {
+            background: #0f0803;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Courier New', Courier, monospace;
+            margin: 20px 0;
+            user-select: none; /* Empêche la sélection de texte pendant le jeu */
+        }
+
+        /* =============================================
+           BARRE D'INTERFACE (HUD)
+           Affiche les vies et le score en haut
+        ============================================= */
+        #ui-container {
+            display: flex;
+            justify-content: space-between;
+            width: 1000px;
+            margin-bottom: 10px;
+            background: rgba(26, 14, 5, 0.8);
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: 1px solid #8B6914;
+            box-sizing: border-box;
+        }
+
+        /* Style du texte dans le HUD (vies + score) */
+        .hud-text {
+            font-size: 22px;
+            font-weight: bold;
+            color: #F5DEB3;
+            text-shadow: 1px 1px 2px black;
+        }
+
+        /* =============================================
+           CANVAS SVG DU JEU
+           Zone de jeu principale : 1000x1000 pixels
+        ============================================= */
+        #land {
+            width: 1000px;
+            height: 1000px;
+            border: solid #8B6914 4px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.8);
+            background-color: #C2944A; /* Couleur de fond sable */
+        }
+    </style>
+</head>
+<body>
+
+    <!-- =============================================
+         HUD : INTERFACE JOUEUR
+         Affiche les vies (cœurs) et le score courant
+    ============================================= -->
+    <div id="ui-container">
+        <div id="lives-display" class="hud-text">VIES : ❤️ ❤️ ❤️</div>
+        <div id="score-display" class="hud-text">SCORE : 0</div>
+    </div>
+    
+    <!-- =============================================
+         ZONE DE JEU SVG
+         Tout le décor, les personnages et les objets
+         sont dessinés ici en SVG
+    ============================================= -->
+    <svg id="land" width="1000" height="1000">
+
+        <!-- ==========================================
+             CIEL : AMBIANCE COUCHER DE SOLEIL ALIEN
+             Dégradé orange/rouge avec planète et soleil
+        ========================================== -->
+        <rect width="1000" height="180" fill="#B34D24"/>
+        <!-- Lueur du coucher de soleil au niveau de l'horizon -->
+        <ellipse cx="500" cy="180" rx="600" ry="120" fill="#E8502A" opacity="0.6"/>
+        <ellipse cx="200" cy="140" rx="300" ry="70" fill="#F5A623" opacity="0.4"/>
+        <!-- Planète géante alien visible dans le ciel -->
+        <circle cx="800" cy="80" r="50" fill="#4A2E80" opacity="0.4"/>
+        <circle cx="800" cy="80" r="48" fill="#311B57" opacity="0.5"/>
+        <!-- Soleil (cercle extérieur halo + cercle intérieur brillant) -->
+        <circle cx="320" cy="90" r="25" fill="#FFF176" opacity="0.9"/>
+        <circle cx="320" cy="90" r="18" fill="#FFD700"/>
+
+        <!-- ==========================================
+             SOL SABLEUX DU DÉSERT
+             Fond uni sable + dunes en arrière-plan
+        ========================================== -->
+        <polygon points="0,180 1000,180 1000,1000 0,1000" fill="#C2944A"/>
+        
+        <!-- Grande dune de fond (haut de la zone de jeu) -->
+        <path d="M0,250 Q250,180 500,280 T1000,230 L1000,180 L0,180 Z" fill="#B08237" opacity="0.7"/>
+        <!-- Dune basse (milieu / bas de la zone de jeu) -->
+        <path d="M0,450 Q350,380 700,480 T1000,400 L1000,1000 L0,1000 Z" fill="#C2944A"/>
+
+        <!-- ==========================================
+             GROUPE DE DÉCORS GÉNÉRÉS DYNAMIQUEMENT
+             Les ruines, colonnes et cactus sont placés
+             aléatoirement par la fonction JS generateDesertDecor()
+        ========================================== -->
+        <g id="decorations-group"></g>
+
+        <!-- ==========================================
+             OBJECTIF FINAL : TEMPLE / PYRAMIDE
+             Le héro doit atteindre l'entrée de ce temple
+             pour gagner la partie
+        ========================================== -->
+        <g id="door" transform="translate(550, 550)">
+            <!-- Corps de la pyramide (deux triangles pour l'effet 3D) -->
+            <polygon points="250,400 400,400 325,270" fill="#A67C32" stroke="#735216" stroke-width="2"/>
+            <polygon points="325,270 400,400 370,400" fill="#BD9142"/>
+            <!-- Entrée sombre de la pyramide -->
+            <polygon points="305,400 345,400 345,340 305,340" fill="#0A0502"/>
+            <!-- Lueur au-dessus de l'entrée -->
+            <ellipse cx="325" cy="340" rx="20" ry="10" fill="#FFD700" opacity="0.3"/>
+            <!-- Orbe mystérieux alien au centre du temple -->
+            <circle cx="325" cy="310" r="6" fill="#00FFFF" opacity="0.7"/>
+        </g>
+
+        <!-- ==========================================
+             BONUS DE VIE : RELIQUE ALIEN CRISTALLINE
+             Apparaît aléatoirement sur la carte.
+             Le héro peut la ramasser pour regagner une vie.
+             Initialement cachée hors de l'écran.
+        ========================================== -->
+        <g id="bonus" transform="translate(-100,-100)" visibility="hidden">
+            <!-- Halo lumineux autour du cristal -->
+            <circle cx="20" cy="20" r="22" fill="#00FFFF" opacity="0.2"/>
+            <!-- Forme de diamant (cristal alien) -->
+            <polygon points="20,2 35,20 20,38 5,20" fill="#00FFFF" stroke="#FFFFFF" stroke-width="2"/>
+            <!-- Reflet intérieur du cristal -->
+            <polygon points="20,8 30,20 20,32 10,20" fill="#FFFFFF" opacity="0.7"/>
+        </g>
+
+        <!-- ==========================================
+             BOSS 1 : SCORPION CYBER-NÉCRO
+             Apparence violette / néon, style cyberpunk.
+             Initialement caché, devient visible au premier tick.
+        ========================================== -->
+        <g id="boss0" visibility="hidden">
+            <!-- Pattes gauches (3 pattes) -->
+            <path d="M10,25 Q-15,10 -20,30" stroke="#3A1E54" stroke-width="4" fill="none"/>
+            <path d="M10,35 Q-20,25 -22,50" stroke="#3A1E54" stroke-width="4" fill="none"/>
+            <path d="M10,45 Q-15,45 -15,65" stroke="#3A1E54" stroke-width="4" fill="none"/>
+            <!-- Pattes droites (3 pattes) -->
+            <path d="M30,25 Q55,10 60,30" stroke="#3A1E54" stroke-width="4" fill="none"/>
+            <path d="M30,35 Q60,25 62,50" stroke="#3A1E54" stroke-width="4" fill="none"/>
+            <path d="M30,45 Q55,45 55,65" stroke="#3A1E54" stroke-width="4" fill="none"/>
+            <!-- Corps segmenté (abdomen alien) -->
+            <ellipse cx="20" cy="35" rx="16" ry="22" fill="#241236" stroke="#663399" stroke-width="2"/>
+            <!-- Segments lumineux néon sur le corps -->
+            <rect x="10" y="20" width="20" height="6" rx="2" fill="#A124FF"/>
+            <rect x="8" y="32" width="24" height="6" rx="2" fill="#A124FF"/>
+            <!-- Tête avec 3 yeux néon -->
+            <ellipse cx="20" cy="15" rx="10" ry="8" fill="#150B21"/>
+            <circle cx="15" cy="12" r="2.5" fill="#00FFCC"/>
+            <circle cx="20" cy="10" r="1.5" fill="#00FFCC"/>
+            <circle cx="25" cy="12" r="2.5" fill="#00FFCC"/>
+            <!-- Pinces de combat -->
+            <path d="M10,15 Q-10,5 -5,-10" stroke="#663399" stroke-width="4" fill="none"/>
+            <path d="M30,15 Q50,5 45,-10" stroke="#663399" stroke-width="4" fill="none"/>
+            <!-- Extrémités tranchantes des pinces -->
+            <path d="M-5,-10 Q-15,-20 -2,-25 C-5,-15 -5,-10 -5,-10" fill="#A124FF"/>
+            <path d="M45,-10 Q55,-20 42,-25 C45,-15 45,-10 45,-10" fill="#A124FF"/>
+            <!-- Queue mécanique avec dard néon -->
+            <path d="M20,57 Q20,85 45,85 Q60,75 45,55" stroke="#241236" stroke-width="6" fill="none"/>
+            <path d="M20,57 Q20,85 45,85 Q60,75 45,55" stroke="#A124FF" stroke-width="2" fill="none"/>
+            <!-- Dard terminal de la queue -->
+            <polygon points="45,55 52,45 38,50" fill="#00FFCC"/>
+        </g>
+
+        <!-- ==========================================
+             BOSS 2 : SCORPION MAGMA
+             Apparence rouge/noir avec noyau de lave.
+             Plus agressif visuellement que le boss 1.
+        ========================================== -->
+        <g id="boss1" visibility="hidden">
+            <!-- Pattes gauches et droites (tracé groupé) -->
+            <path d="M10,25 Q-15,10 -20,30 M10,35 Q-20,25 -22,50 M10,45 Q-15,45 -15,65" stroke="#38110B" stroke-width="4" fill="none"/>
+            <path d="M30,25 Q55,10 60,30 M30,35 Q60,25 62,50 M30,45 Q55,45 55,65" stroke="#38110B" stroke-width="4" fill="none"/>
+            <!-- Corps sombre avec noyau de lave visible -->
+            <ellipse cx="20" cy="35" rx="17" ry="24" fill="#1C0906" stroke="#D32F2F" stroke-width="2"/>
+            <ellipse cx="20" cy="35" rx="10" ry="15" fill="#FF5722" opacity="0.8"/>
+            <!-- Tête noire avec yeux jaunes (braises) -->
+            <ellipse cx="20" cy="15" rx="11" ry="9" fill="#000"/>
+            <circle cx="16" cy="12" r="3" fill="#FFEB3B"/>
+            <circle cx="24" cy="12" r="3" fill="#FFEB3B"/>
+            <!-- Pinces massives -->
+            <path d="M10,15 Q-10,5 -5,-10 M30,15 Q50,5 45,-10" stroke="#1C0906" stroke-width="4" fill="none"/>
+            <!-- Boules de lave aux extrémités des pinces -->
+            <circle cx="-5" cy="-10" r="7" fill="#FF5722"/>
+            <circle cx="45" cy="-10" r="7" fill="#FF5722"/>
+            <!-- Queue avec dard incandescent -->
+            <path d="M20,59 Q20,90 50,90 Q65,80 50,55" stroke="#D32F2F" stroke-width="6" fill="none"/>
+            <polygon points="50,55 58,40 42,48" fill="#FFEB3B"/>
+        </g>
+
+        <!-- ==========================================
+             BOSS 3 : ALIEN INSECTOÏDE ACIDE
+             Corps vert sombre avec plaques d'acide.
+             Le plus dangereux des trois boss.
+        ========================================== -->
+        <g id="boss2" visibility="hidden">
+            <!-- Pattes gauches et droites -->
+            <path d="M10,25 Q-15,10 -20,30 M10,35 Q-20,25 -22,50 M10,45 Q-15,45 -15,65" stroke="#1B3B0E" stroke-width="4" fill="none"/>
+            <path d="M30,25 Q55,10 60,30 M30,35 Q60,25 62,50 M30,45 Q55,45 55,65" stroke="#1B3B0E" stroke-width="4" fill="none"/>
+            <!-- Corps insectoïde vert foncé -->
+            <ellipse cx="20" cy="35" rx="15" ry="20" fill="#0D2405" stroke="#4CAF50" stroke-width="2"/>
+            <!-- Plaques d'acide sur le corps -->
+            <circle cx="15" cy="30" r="4" fill="#8BC34A"/>
+            <circle cx="25" cy="40" r="5" fill="#8BC34A"/>
+            <!-- Tête noire avec bande d'alerte jaune -->
+            <ellipse cx="20" cy="15" rx="9" ry="9" fill="#111"/>
+            <rect x="13" y="10" width="14" height="3" fill="#EEFF41"/>
+            <!-- Pinces acérées -->
+            <path d="M10,15 Q-10,5 -5,-10 M30,15 Q50,5 45,-10" stroke="#4CAF50" stroke-width="4" fill="none"/>
+            <!-- Dards triangulaires jaunes aux extrémités -->
+            <polygon points="-5,-10 -15,-5 -8,-20" fill="#EEFF41"/>
+            <polygon points="45,-10 55,-5 48,-20" fill="#EEFF41"/>
+            <!-- Queue acide (contour vert néon) -->
+            <path d="M20,55 Q10,85 30,95 Q50,95 40,65" stroke="#0D2405" stroke-width="6" fill="none"/>
+            <path d="M20,55 Q10,85 30,95 Q50,95 40,65" stroke="#EEFF41" stroke-width="2" fill="none"/>
+            <!-- Dard final de la queue -->
+            <polygon points="40,65 48,55 35,58" fill="#4CAF50"/>
+        </g>
+
+        <!-- ==========================================
+             HÉRO : L'EXPLORATEUR HUMAIN
+             Personnage contrôlé par le joueur.
+             Position initiale : (180, 260)
+        ========================================== -->
+        <g id="hero" transform="translate(180,260)">
+            <!-- Chapeau d'explorateur (bord + calotte) -->
+            <ellipse cx="20" cy="3" rx="14" ry="5" fill="#8B6914"/>
+            <rect x="10" y="1" width="20" height="7" rx="3" fill="#A07820"/>
+            <ellipse cx="20" cy="1" rx="9" ry="4" fill="#8B6914"/>
+            <!-- Tête (ovale chair) avec oreilles -->
+            <ellipse cx="20" cy="11" rx="10" ry="11" fill="#FDBCB4"/>
+            <!-- Yeux (blanc + pupille) -->
+            <ellipse cx="15" cy="9" rx="3" ry="3.5" fill="white"/>
+            <circle cx="15" cy="10" r="2" fill="#3B2507"/>
+            <ellipse cx="25" cy="9" rx="3" ry="3.5" fill="white"/>
+            <circle cx="25" cy="10" r="2" fill="#3B2507"/>
+            <!-- Bouche (sourire) -->
+            <path d="M15 18 Q20 22 25 18" stroke="#c0392b" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+            <!-- Cou -->
+            <rect x="17" y="21" width="6" height="5" fill="#FDBCB4"/>
+            <!-- Corps (tenue kaki d'explorateur) -->
+            <path d="M10 26 Q12 24 17 24 L17 42 L23 42 L23 24 Q28 24 30 26 L32 46 L8 46 Z" fill="#8B7355"/>
+            <!-- Ceinture -->
+            <rect x="9" y="37" width="23" height="4" rx="1" fill="#5C3A1A"/>
+            <!-- Jambes (pantalon marron) -->
+            <rect x="8" y="46" width="10" height="16" rx="2" fill="#5C4A2A"/>
+            <rect x="22" y="46" width="10" height="16" rx="2" fill="#5C4A2A"/>
+            <!-- Chaussures -->
+            <ellipse cx="13" cy="63" rx="7" ry="3.5" fill="#3A2510"/>
+            <ellipse cx="27" cy="63" rx="7" ry="3.5" fill="#3A2510"/>
+        </g>
+
+    </svg>
+
+    <!-- Son joué lors d'une collision ou d'un événement de jeu -->
+    <audio id="fahhh" preload="auto" src="Fahhh - QuickSounds.com.mp3"></audio>
+
+    <script>
+        // =============================================
+        // VARIABLES D'ÉTAT DU HÉRO
+        // Position actuelle et pas de déplacement fixe
+        // =============================================
+        let herox = 180, heroy = 260;  // Position initiale du héro
+        const heroStep = 30;            // Nombre de pixels parcourus à chaque touche
+
+        // =============================================
+        // VARIABLES D'ÉTAT DU JEU
+        // =============================================
+        let lives = 3;          // Nombre de vies restantes (max 3)
+        let score = 0;          // Score courant du joueur
+        let gameOver = false;   // true = partie terminée, les inputs sont bloqués
+        let isInvulnerable = false; // true = le héro est temporairement invincible après un coup
+
+        // =============================================
+        // POSITION DE L'OBJECTIF FINAL (PORTE DU TEMPLE)
+        // Le héro doit atteindre ces coordonnées pour gagner
+        // =============================================
+        const doorx = 875, doory = 940;
+
+        // =============================================
+        // CONFIGURATION DES 3 BOSS
+        // Chaque boss a : position (x,y) + vitesse (vx,vy)
+        // vx/vy : nombre de pixels parcourus par frame
+        // Le signe (+/-) indique la direction du mouvement
+        // =============================================
+        let bosses = [
+            { id: "boss0", x: 150, y: 350, vx: 3,  vy: 2  }, // Boss 1 : Scorpion Cyber-Nécro (violet)
+            { id: "boss1", x: 750, y: 400, vx: -2, vy: 3  }, // Boss 2 : Scorpion Magma (rouge)
+            { id: "boss2", x: 450, y: 700, vx: 4,  vy: -2 }  // Boss 3 : Alien Insectoïde Acide (vert)
+        ];
+
+        // =============================================
+        // CONFIGURATION DU BONUS DE VIE
+        // Le bonus est inactif au départ (hors écran)
+        // =============================================
+        let bonus = { x: -100, y: -100, active: false };
+
+        // =============================================
+        // RÉCUPÉRATION DES ÉLÉMENTS DU DOM
+        // On stocke les références pour éviter de les
+        // rechercher à chaque frame
+        // =============================================
+        const heroEl       = document.getElementById("hero");
+        const bonusEl      = document.getElementById("bonus");
+        const fahhh        = document.getElementById("fahhh");
+        const scoreDisplay = document.getElementById("score-display");
+        const livesDisplay = document.getElementById("lives-display");
+        const decorGroup   = document.getElementById("decorations-group");
+
+        // =============================================
+        // FONCTION : JOUER LE SON DE JEU
+        // Remet le son au début avant de le rejouer
+        // pour éviter le chevauchement
+        // =============================================
+        function fahhhSound(){
+            fahhh.currentTime = 0;
+            fahhh.play().catch(err => console.log("Audio d'ambiance indisponible"));
+        }
+
+        // =============================================
+        // FONCTION : METTRE À JOUR L'AFFICHAGE DES VIES
+        // Affiche les cœurs correspondant aux vies restantes
+        // =============================================
+        function updateLivesUI() {
+            let hearts = "";
+            for(let i = 0; i < lives; i++) hearts += "❤️ ";
+            if(lives === 0) hearts = "💀 GAME OVER";
+            livesDisplay.textContent = "VIES : " + hearts;
+        }
+
+        // =============================================
+        // FONCTION : GÉNÉRER LE DÉCOR ALÉATOIRE
+        // Crée dynamiquement des éléments SVG (ruines,
+        // colonnes, cactus) placés aléatoirement sur la carte
+        // =============================================
+        function generateDesertDecor() {
+            decorGroup.innerHTML = ""; // Vider l'ancien décor avant de regénérer
+            
+            // On génère environ 12 éléments de décor sur la carte
+            for (let i = 0; i < 12; i++) {
+                // Position aléatoire dans la zone jouable
+                let rx = Math.floor(Math.random() * 850) + 50;
+                let ry = Math.floor(Math.random() * 700) + 200;
+
+                // Éviter de placer un décor sur le spawn du joueur
+                if(Math.abs(rx - 180) < 100 && Math.abs(ry - 260) < 100) continue;
+                // Éviter de bloquer l'entrée du temple (objectif)
+                if(Math.abs(rx - doorx) < 150 && Math.abs(ry - doory) < 150) continue;
+
+                // Choisir aléatoirement un style de décor parmi 3
+                let type = Math.floor(Math.random() * 3);
+                
+                // Créer un groupe SVG pour cet élément de décor
+                let g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+                g.setAttribute("transform", `translate(${rx}, ${ry})`);
+
+                if (type === 0) {
+                    // --- Style 0 : Maison en ruine effondrée ---
+                    g.innerHTML = `
+                        <polygon points="0,40 50,40 50,80 0,80" fill="#9E784F" stroke="#6E5031"/>
+                        <polygon points="50,40 70,25 70,65 50,80" fill="#805E3B"/>
+                        <polygon points="-5,40 25,10 55,40" fill="#B54A36" opacity="0.8"/>
+                        <polygon points="30,40 55,40 45,80 35,80" fill="#C2944A" stroke="none"/>
+                        <line x1="30" y1="40" x2="35" y2="80" stroke="#4A331B" stroke-width="2"/>
+                    `;
+                } else if (type === 1) {
+                    // --- Style 1 : Colonnes / Piliers antiques en ruines ---
+                    g.innerHTML = `
+                        <rect x="0" y="20" width="16" height="50" fill="#D1BFA7" stroke="#A6947C"/>
+                        <rect x="-4" y="15" width="24" height="6" fill="#A6947C"/>
+                        <rect x="25" y="45" width="14" height="25" fill="#A6947C"/>
+                        <ellipse cx="8" cy="70" rx="20" ry="5" fill="#B3853B" opacity="0.6"/>
+                    `;
+                } else {
+                    // --- Style 2 : Cactus alien (teinte turquoise désertique) ---
+                    g.innerHTML = `
+                        <rect x="10" y="10" width="7" height="45" fill="#2E6B5E" rx="3"/>
+                        <path d="M3,25 L10,25 L10,20" stroke="#2E6B5E" stroke-width="6" fill="none" stroke-linecap="round"/>
+                        <path d="M17,33 L24,33 L24,26" stroke="#2E6B5E" stroke-width="6" fill="none" stroke-linecap="round"/>
+                    `;
+                }
+                // Ajouter l'élément de décor au groupe SVG
+                decorGroup.appendChild(g);
+            }
+        }
+
+        // =============================================
+        // FONCTION : RÉINITIALISER LA PARTIE
+        // Remet toutes les variables à leur état initial
+        // et regénère un nouveau décor aléatoire
+        // =============================================
+        function resetGame(){
+            herox = 180; heroy = 260; // Replacer le héro au point de départ
+            lives = 3;
+            score = 0;
+            gameOver = false;
+            isInvulnerable = false;
+            
+            // Repositionner les boss et randomiser leurs vitesses
+            bosses.forEach(b => {
+                b.x = Math.floor(Math.random() * 800) + 100;
+                b.y = Math.floor(Math.random() * 600) + 250;
+                // Vitesse aléatoire entre 2 et 6, direction aléatoire (+/-)
+                b.vx = (Math.random() * 4 + 2) * (Math.random() < 0.5 ? 1 : -1);
+                b.vy = (Math.random() * 4 + 2) * (Math.random() < 0.5 ? 1 : -1);
+            });
+
+            hideBonus();            // Masquer le bonus s'il était actif
+            generateDesertDecor();  // Générer un nouveau décor aléatoire
+
+            // Mettre à jour les positions SVG de tous les éléments
+            heroEl.setAttribute("transform", `translate(${herox},${heroy})`);
+            heroEl.setAttribute("opacity", "1");
+            updateBossesElements();
+            updateLivesUI();
+            scoreDisplay.textContent = "SCORE : 0";
+        }
+
+        // =============================================
+        // FONCTION : SYNCHRONISER LES BOSS DANS LE SVG
+        // Met à jour la position et la visibilité de
+        // chaque boss dans le DOM SVG
+        // =============================================
+        function updateBossesElements() {
+            bosses.forEach(b => {
+                const el = document.getElementById(b.id);
+                if(el) {
+                    el.setAttribute("transform", `translate(${b.x},${b.y})`);
+                    el.setAttribute("visibility", "visible");
+                }
+            });
+        }
+
+        // =============================================
+        // FONCTION : FAIRE APPARAÎTRE UN BONUS DE VIE
+        // Place la relique cristalline à une position
+        // aléatoire sur la carte jouable
+        // =============================================
+        function spawnBonus() {
+            if (gameOver || bonus.active) return; // Ne pas spawner si déjà actif
+            bonus.x = Math.floor(Math.random() * 900) + 50;
+            bonus.y = Math.floor(Math.random() * 700) + 180;
+            bonus.active = true;
+            bonusEl.setAttribute("transform", `translate(${bonus.x},${bonus.y})`);
+            bonusEl.setAttribute("visibility", "visible");
+        }
+
+        // =============================================
+        // FONCTION : MASQUER LE BONUS DE VIE
+        // Cache la relique et réinitialise son état
+        // =============================================
+        function hideBonus() {
+            bonus.active = false;
+            bonus.x = -100;
+            bonus.y = -100;
+            bonusEl.setAttribute("visibility", "hidden");
+        }
+
+        // =============================================
+        // FONCTION : VÉRIFIER LES COLLISIONS
+        // Vérifie si le héro touche un boss ou un bonus.
+        // - Toucher un boss = perdre une vie
+        // - Ramasser un bonus = regagner une vie (max 3)
+        // =============================================
+        function checkCollisions(){
+            if (gameOver) return;
+            let hitBox = 45; // Taille de la zone de collision (en pixels)
+
+            // --- Collision avec les Boss ---
+            if (!isInvulnerable) { // On ne vérifie que si le héro n'est pas invincible
+                bosses.forEach(b => {
+                    // Collision si la distance X ET Y est inférieure à la hitbox
+                    if (Math.abs(herox - b.x) < hitBox && Math.abs(heroy - b.y) < hitBox) {
+                        lives--;          // Perdre une vie
+                        fahhhSound();     // Jouer le son
+                        updateLivesUI();  // Mettre à jour l'affichage des vies
+                        
+                        if (lives <= 0) {
+                            // GAME OVER : plus de vies
+                            gameOver = true;
+                            scoreDisplay.textContent = "PARTIE PERDUE ! SCORE FINAL : " + score;
+                            setTimeout(resetGame, 3500); // Redémarrer après 3.5 secondes
+                        } else {
+                            // Invincibilité temporaire de 1.5 seconde
+                            isInvulnerable = true;
+                            heroEl.setAttribute("opacity", "0.4"); // Héro semi-transparent
+                            setTimeout(() => {
+                                isInvulnerable = false;
+                                heroEl.setAttribute("opacity", "1"); // Retour à la normale
+                            }, 1500);
+                        }
+                    }
+                });
+            }
+
+            // --- Collision avec le Bonus de vie ---
+            if (bonus.active && Math.abs(herox - bonus.x) < 35 && Math.abs(heroy - bonus.y) < 35) {
+                if (lives < 3) {
+                    lives++;          // Regagner une vie (sans dépasser le maximum de 3)
+                    updateLivesUI();
+                }
+                hideBonus(); // Faire disparaître le bonus après ramassage
+            }
+        }
+
+        // =============================================
+        // FONCTION : VÉRIFIER SI LE HÉRO A ATTEINT LA PORTE
+        // Si le héro est proche de l'entrée du temple,
+        // la partie est gagnée
+        // =============================================
+        function checkEndGame(){
+            let hitBoxTemple = 60; // Zone de détection large autour de la porte
+            if(Math.abs(herox - doorx) < hitBoxTemple && Math.abs(heroy - doory) < hitBoxTemple){
+                gameOver = true;
+                fahhhSound();
+                score += 15; // Bonus de score pour avoir atteint la porte
+                scoreDisplay.textContent = "VICTOIRE EXTRAORDINAIRE ! SCORE FINAL : " + score;
+                setTimeout(resetGame, 3500); // Redémarrer après 3.5 secondes
+                return true;
+            }
+            return false;
+        }
+
+        // =============================================
+        // BOUCLE DE JEU PRINCIPALE (requestAnimationFrame)
+        // Remplace le setInterval pour un mouvement fluide.
+        // - Déplace les boss selon leur vitesse (vx, vy)
+        // - Fait rebondir les boss sur les bords de la zone jouable
+        // - Incrémente le score toutes les secondes (via timestamp)
+        // - Tente de faire apparaître un bonus toutes les secondes (30%)
+        // - Vérifie les collisions à chaque frame
+        //
+        // timestamp : valeur en ms fournie automatiquement
+        //             par requestAnimationFrame, utilisée pour
+        //             mesurer le temps écoulé
+        // =============================================
+        let lastScoreTime = 0;  // Dernier moment où le score a été incrémenté
+        let lastBonusTime = 0;  // Dernier moment où un bonus a tenté d'apparaître
+
+        function gameLoop(timestamp) {
+            if (!gameOver) {
+
+                // --- Déplacement fluide des boss ---
+                // Chaque frame, on ajoute vx/vy à la position du boss.
+                // Si le boss sort de la zone jouable, on inverse la vitesse
+                // sur l'axe concerné → effet de rebond sur les murs.
+                bosses.forEach(b => {
+                    b.x += b.vx;
+                    b.y += b.vy;
+
+                    // Rebond sur les bords horizontaux (gauche/droite)
+                    if (b.x < 0 || b.x > 920) b.vx *= -1;
+                    // Rebond sur les bords verticaux (haut = ciel / bas = bord bas)
+                    if (b.y < 180 || b.y > 920) b.vy *= -1;
+                });
+
+                // Synchroniser les nouvelles positions dans le SVG
+                updateBossesElements();
+
+                // --- Score : +1 toutes les secondes ---
+                if (timestamp - lastScoreTime >= 1000) {
+                    score++;
+                    scoreDisplay.textContent = "SCORE : " + score;
+                    lastScoreTime = timestamp;
+                }
+
+                // --- Bonus : 30% de chance d'apparaître toutes les secondes ---
+                if (timestamp - lastBonusTime >= 1000) {
+                    if (Math.random() < 0.30) spawnBonus();
+                    lastBonusTime = timestamp;
+                }
+
+                // Vérifier les collisions à chaque frame
+                checkCollisions();
+            }
+
+            // Demander la prochaine frame (boucle infinie ~60fps)
+            requestAnimationFrame(gameLoop);
+        }
+
+        // =============================================
+        // GESTION DES TOUCHES DU CLAVIER
+        // Flèches directionnelles = déplacer le héro
+        // Toute autre touche = ignorée
+        // =============================================
+        document.addEventListener("keydown", (e) => {
+            if(gameOver) return; // Bloquer les inputs si la partie est terminée
+
+            switch(e.key){
+                case "ArrowUp":
+                    heroy -= heroStep;
+                    if(heroy < 180) heroy = 180;   // Empêcher de sortir par le haut
+                    break;
+                case "ArrowDown":
+                    heroy += heroStep;
+                    if(heroy > 930) heroy = 930;   // Empêcher de sortir par le bas
+                    break;
+                case "ArrowRight":
+                    herox += heroStep;
+                    if(herox > 960) herox = 960;   // Empêcher de sortir par la droite
+                    break;
+                case "ArrowLeft":
+                    herox -= heroStep;
+                    if(herox < 0) herox = 0;       // Empêcher de sortir par la gauche
+                    break;
+                default:
+                    return; // Ignorer toutes les autres touches
+            }
+
+            // Mettre à jour la position du héro dans le SVG
+            heroEl.setAttribute("transform", `translate(${herox},${heroy})`);
+            
+            // Vérifier d'abord si la porte est atteinte, sinon vérifier les collisions
+            if(!checkEndGame()){
+                checkCollisions();
+            }
+        });
+
+        // =============================================
+        // INITIALISATION AU CHARGEMENT DE LA PAGE
+        // Génère le décor initial, affiche les vies
+        // et lance la boucle de jeu
+        // =============================================
+        generateDesertDecor();
+        updateLivesUI();
+        requestAnimationFrame(gameLoop); // Lancer la boucle principale
+    </script>
+</body>
+</html>
